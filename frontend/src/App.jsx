@@ -8,7 +8,17 @@ const DEFAULT_SERVICES = [
   { id: 4, name: "Barba", description: "Modelagem e acabamento profissional.", price: 20, duration: 25, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
 ];
 
-const times = ["09:00", "09:45", "10:30", "11:15", "13:00", "13:45", "14:30", "15:15", "16:00", "16:45", "17:30", "18:15"];
+const STORAGE = { appointments: "allan-barber-appointments-v2", slots: "allan-barber-availability-v2" };
+const LOCAL_ADMIN_EMAIL = "allan@local.test";
+const LOCAL_ADMIN_PASSWORD = "allan123";
+const readStorage = (key, fallback) => { try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; } catch { return fallback; } };
+const dateKey = (date) => { const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0"); return y+"-"+m+"-"+d; };
+const dateLabel = (value) => { const [y,m,d]=value.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString("pt-BR"); };
+const toMinutes = (time) => { const [h,m]=time.split(":").map(Number); return h*60+m; };
+const hasConflict = (slot,service,appointments) => {
+ const start=toMinutes(slot.time),end=start+Number(service.duration||0);
+ return appointments.some(a=>{if(a.dateISO!==slot.date||a.status==="Cancelado")return false;const as=toMinutes(a.time),ae=as+Number(a.duration||0);return start<ae&&end>as;});
+};
 
 const money = (value) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -22,20 +32,17 @@ function App() {
     }
   });
 
-  const [services, setServices] = useState(() => {
-    try {
-      const saved = localStorage.getItem("allan-barber-services");
-      return saved ? JSON.parse(saved) : DEFAULT_SERVICES;
-    } catch {
-      return DEFAULT_SERVICES;
-    }
-  });
+  const [services, setServices] = useState(() => readStorage("allan-barber-services", DEFAULT_SERVICES));
+  const [slots, setSlots] = useState(() => readStorage(STORAGE.slots, []));
+  const [slotDate, setSlotDate] = useState(() => dateKey(new Date(Date.now()+86400000)));
+  const [slotTime, setSlotTime] = useState("09:00");
+  const [loginError, setLoginError] = useState("");
 
   const [serviceEditorOpen, setServiceEditorOpen] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState(null);
   const [serviceForm, setServiceForm] = useState({ name: "", description: "", price: "", duration: "", image: "" });
   const [selectedService, setSelectedService] = useState(null);
-  const [selectedDate, setSelectedDate] = useState(0);
+  const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
   const [booking, setBooking] = useState(null);
@@ -45,13 +52,7 @@ function App() {
   const [password, setPassword] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
 
-  const [appointments, setAppointments] = useState([
-    { id: 1, name: "Carlos Henrique", service: "Corte degradê", time: "09:00", price: 35, status: "Concluído" },
-    { id: 2, name: "Lucas Santos", service: "Corte + barba", time: "10:00", price: 50, status: "Confirmado" },
-    { id: 3, name: "Rafael Oliveira", service: "Corte tradicional", time: "11:00", price: 30, status: "Confirmado" },
-    { id: 4, name: "Matheus Lima", service: "Barba", time: "13:00", price: 20, status: "Pendente" },
-    { id: 5, name: "Gabriel Costa", service: "Corte degradê", time: "14:00", price: 35, status: "Confirmado" },
-  ]);
+  const [appointments, setAppointments] = useState(() => readStorage(STORAGE.appointments, []));
 
   useEffect(() => {
     try {
@@ -61,52 +62,38 @@ function App() {
     }
   }, [theme]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem("allan-barber-services", JSON.stringify(services));
-    } catch {
-      // O catálogo continua disponível durante esta sessão.
-    }
-  }, [services]);
+  useEffect(() => { try { localStorage.setItem("allan-barber-services", JSON.stringify(services)); } catch {} }, [services]);
+  useEffect(() => { try { localStorage.setItem(STORAGE.appointments, JSON.stringify(appointments)); } catch {} }, [appointments]);
+  useEffect(() => { try { localStorage.setItem(STORAGE.slots, JSON.stringify(slots)); } catch {} }, [slots]);
 
   const dates = useMemo(() => {
     const result = [];
 
-    for (let i = 0; i < 7; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + i);
-
-      result.push({
-        day: date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""),
-        number: date.getDate(),
-        month: date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
-        full: date.toLocaleDateString("pt-BR"),
-      });
+    for (let i=0;i<14;i++) {
+      const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+i);
+      result.push({key:dateKey(date),day:date.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".",""),number:date.getDate(),month:date.toLocaleDateString("pt-BR",{month:"short"}).replace(".",""),full:date.toLocaleDateString("pt-BR")});
     }
-
     return result;
   }, []);
 
-  const completed = appointments.filter(a => a.status === "Concluído");
-  const revenue = completed.reduce((sum, a) => sum + a.price, 0);
+  const today=dateKey(new Date());
+  useEffect(()=>{if(!selectedDate&&dates.length)setSelectedDate(dates[0].key);},[dates,selectedDate]);
+  const selectedDaySlots=slots.filter(s=>s.active&&s.date===selectedDate).sort((a,b)=>a.time.localeCompare(b.time));
+  const availableTimes=selectedService?selectedDaySlots.filter(slot=>!hasConflict(slot,selectedService,appointments)):[];
+  const completed=appointments.filter(a=>a.status==="Concluído");
+  const revenue=completed.reduce((sum,a)=>sum+Number(a.price||0),0);
+  const todayAppointments=appointments.filter(a=>a.dateISO===today&&a.status!=="Cancelado");
+  const upcomingAppointments=appointments.filter(a=>a.status!=="Cancelado"&&a.dateISO>=today).sort((a,b)=>(a.dateISO+" "+a.time).localeCompare(b.dateISO+" "+b.time));
 
   function submitBooking(e) {
     e.preventDefault();
 
-    if (!selectedService || !selectedTime || !customer.name.trim() || !customer.phone.trim()) return;
-
-    const newBooking = {
-      id: Date.now(),
-      name: customer.name,
-      service: selectedService.name,
-      price: selectedService.price,
-      time: selectedTime,
-      date: dates[selectedDate].full,
-      status: "Confirmado",
-    };
-
-    setAppointments(prev => [...prev, newBooking]);
-    setBooking(newBooking);
+    const phone=customer.phone.replace(/\D/g,"");
+    if(!selectedService||!selectedTime||customer.name.trim().length<2||phone.length<10)return;
+    const chosenSlot=slots.find(s=>s.active&&s.date===selectedDate&&s.time===selectedTime);
+    if(!chosenSlot||hasConflict(chosenSlot,selectedService,appointments)){window.alert("Esse horário não está mais disponível. Escolha outro.");setSelectedTime("");return;}
+    const newBooking={id:"booking-"+Date.now(),name:customer.name.trim(),phone,serviceId:selectedService.id,service:selectedService.name,price:Number(selectedService.price),duration:Number(selectedService.duration),time:selectedTime,dateISO:selectedDate,date:dateLabel(selectedDate),status:"Confirmado",createdAt:new Date().toISOString()};
+    setAppointments(prev=>[...prev,newBooking]);setBooking(newBooking);
   }
 
   function closeBooking() {
@@ -120,9 +107,8 @@ function App() {
   function login(e) {
     e.preventDefault();
 
-    if (email.trim() && password.trim()) {
-      setLoggedIn(true);
-    }
+    if(email.trim().toLowerCase()===LOCAL_ADMIN_EMAIL&&password===LOCAL_ADMIN_PASSWORD){setLoggedIn(true);setLoginError("");setPassword("");}
+    else setLoginError("E-mail ou senha incorretos. Utilize as credenciais locais exibidas abaixo.");
   }
 
   function openNewService() {
@@ -216,11 +202,10 @@ function App() {
     );
   }
 
-  function updateStatus(id, status) {
-    setAppointments(prev =>
-      prev.map(a => a.id === id ? { ...a, status } : a)
-    );
-  }
+  function updateStatus(id,status){setAppointments(prev=>prev.map(a=>a.id===id?{...a,status}:a));}
+  function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today){window.alert("Não é possível cadastrar horários no passado.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
+  function toggleSlot(id){setSlots(prev=>prev.map(s=>s.id===id?{...s,active:!s.active}:s));const current=slots.find(s=>s.id===id);if(current&&current.active&&current.date===selectedDate&&current.time===selectedTime)setSelectedTime("");}
+  function deleteSlot(id){const slot=slots.find(s=>s.id===id);const occupied=slot&&appointments.some(a=>a.dateISO===slot.date&&a.time===slot.time&&a.status!=="Cancelado");if(occupied){window.alert("Esse horário possui um agendamento. Cancele-o antes de excluir.");return;}setSlots(prev=>prev.filter(s=>s.id!==id));}
 
   const whatsappMessage = booking
     ? encodeURIComponent(`Olá! Meu agendamento no Allan Barber foi realizado.
