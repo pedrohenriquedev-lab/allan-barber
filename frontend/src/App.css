@@ -1765,3 +1765,19 @@ img { max-width: 100%; }
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+
+/* Indicadores de reservas e envio de fotos dos serviços */
+.stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.image-upload-label { display:flex; flex-direction:column; gap:8px; color:var(--muted); font-size:12px; font-weight:700; }
+.image-upload-label input[type="file"] { min-height:48px; padding:10px; border:1px dashed var(--line); border-radius:8px; background:var(--surface-2); color:var(--text); cursor:pointer; }
+.image-upload-help,.image-url-fallback { display:block; margin:8px 0 0; color:var(--muted); font-size:11px; line-height:1.5; }
+.image-url-fallback input { margin-top:7px; }
+.service-image-preview { display:flex; align-items:flex-start; gap:12px; margin:12px 0; }
+.service-image-preview img { width:150px; height:120px; object-fit:cover; border-radius:9px; border:1px solid var(--line); }
+.service-image-preview button { align-self:flex-start; }
+@media(max-width:700px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .service-image-preview { flex-direction:column; }
+  .service-image-preview img { width:100%; max-width:260px; height:170px; }
+}
