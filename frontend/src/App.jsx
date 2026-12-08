@@ -2,10 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 
 const DEFAULT_SERVICES = [
-  { id: 1, name: "Corte tradicional", description: "Corte clássico na tesoura ou máquina.", price: 30, duration: 40, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
-  { id: 2, name: "Corte degradê", description: "Degradê personalizado com acabamento.", price: 35, duration: 45, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
-  { id: 3, name: "Corte + barba", description: "Corte completo e alinhamento da barba.", price: 50, duration: 60, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
-  { id: 4, name: "Barba", description: "Modelagem e acabamento profissional.", price: 20, duration: 25, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
+  { id: 1, name: "DEGRADÊ/NAVALHADO", description: "Corte degradê com acabamento na navalha.", price: 25, duration: 45, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
+  { id: 2, name: "TESOURA", description: "Corte realizado com tesoura.", price: 25, duration: 45, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
+  { id: 3, name: "MÁQUINA E TESOURA", description: "Corte combinando máquina e tesoura.", price: 20, duration: 45, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
+  { id: 4, name: "MÁQUINA 1 PENTE", description: "Corte uniforme com um pente.", price: 15, duration: 30, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
+  { id: 5, name: "BARBA", description: "Modelagem e acabamento da barba.", price: 25, duration: 30, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
+  { id: 6, name: "LUZES", description: "Iluminação e transformação dos fios.", price: 50, duration: 90, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
+  { id: 7, name: "PLATINADO", description: "Descoloração e tonalização platinada.", price: 100, duration: 120, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
+  { id: 8, name: "CANTINHOS", description: "Acabamento e alinhamento dos contornos.", price: 5, duration: 15, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
+  { id: 9, name: "CORTE E BARBA", description: "Corte completo com barba.", price: 45, duration: 60, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
+  { id: 10, name: "CORTE E LUZES", description: "Corte completo com aplicação de luzes.", price: 65, duration: 105, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
+  { id: 11, name: "POMADA", description: "Finalização com pomada modeladora.", price: 20, duration: 5, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
 ];
 
 const STORAGE = { appointments: "allan-barber-appointments-v2", slots: "allan-barber-availability-v2" };
@@ -36,7 +43,7 @@ function App() {
     }
   });
 
-  const [services, setServices] = useState(() => readStorage("allan-barber-services", DEFAULT_SERVICES));
+  const [services, setServices] = useState(() => readStorage("allan-barber-services-v3", DEFAULT_SERVICES));
   const [slots, setSlots] = useState(() => readStorage(STORAGE.slots, []));
   const [slotDate, setSlotDate] = useState(() => dateKey(new Date(Date.now()+86400000)));
   const [slotTime, setSlotTime] = useState("09:00");
@@ -50,11 +57,13 @@ function App() {
   const [selectedTime, setSelectedTime] = useState("");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
   const [booking, setBooking] = useState(null);
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(() => new URLSearchParams(window.location.search).get("painel") === "1");
   const [loggedIn, setLoggedIn] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
+  const [lookupPhone, setLookupPhone] = useState("");
+  const [lookupResults, setLookupResults] = useState(null);
 
   const [appointments, setAppointments] = useState(() => readStorage(STORAGE.appointments, []));
 
@@ -66,7 +75,7 @@ function App() {
     }
   }, [theme]);
 
-  useEffect(() => { try { localStorage.setItem("allan-barber-services", JSON.stringify(services)); } catch {} }, [services]);
+  useEffect(() => { try { localStorage.setItem("allan-barber-services-v3", JSON.stringify(services)); } catch {} }, [services]);
   useEffect(() => { try { localStorage.setItem(STORAGE.appointments, JSON.stringify(appointments)); } catch {} }, [appointments]);
   useEffect(() => { try { localStorage.setItem(STORAGE.slots, JSON.stringify(slots)); } catch {} }, [slots]);
 
@@ -207,6 +216,28 @@ function App() {
   }
 
   function updateStatus(id,status){setAppointments(prev=>prev.map(a=>a.id===id?{...a,status}:a));}
+  function findCustomerAppointments(e) {
+    e.preventDefault();
+    const phone = lookupPhone.replace(/\\D/g, "");
+    if (phone.length < 10) { window.alert("Informe o WhatsApp com DDD usado no agendamento."); return; }
+    setLookupResults(appointments.filter(a => a.phone === phone && a.status !== "Cancelado").sort((a,b) => (a.dateISO + a.time).localeCompare(b.dateISO + b.time)));
+  }
+  function cancelCustomerAppointment(appointment) {
+    if (!window.confirm("Deseja realmente cancelar este agendamento?")) return;
+    setAppointments(prev => prev.map(a => a.id === appointment.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
+    setLookupResults(prev => (prev || []).filter(a => a.id !== appointment.id));
+  }
+  function cancelAndReschedule(appointment) {
+    if (!window.confirm("O horário atual será cancelado. Deseja continuar para escolher outro horário?")) return;
+    setAppointments(prev => prev.map(a => a.id === appointment.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
+    const service = services.find(s => s.id === appointment.serviceId) || { id: appointment.serviceId, name: appointment.service, price: appointment.price, duration: appointment.duration };
+    setSelectedService(service);
+    setSelectedDate(appointment.dateISO);
+    setSelectedTime("");
+    setCustomer({ name: appointment.name, phone: appointment.phone });
+    setLookupResults(null);
+    document.getElementById("agendar")?.scrollIntoView({ behavior: "smooth" });
+  }
   function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today||(slotDate===today&&toMinutes(slotTime)<=new Date().getHours()*60+new Date().getMinutes())){window.alert("Escolha uma data e um horário futuros.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
   function toggleSlot(id){setSlots(prev=>prev.map(s=>s.id===id?{...s,active:!s.active}:s));const current=slots.find(s=>s.id===id);if(current&&current.active&&current.date===selectedDate&&current.time===selectedTime)setSelectedTime("");}
   function deleteSlot(id){const slot=slots.find(s=>s.id===id);const occupied=slot&&appointments.some(a=>a.dateISO===slot.date&&a.time===slot.time&&a.status!=="Cancelado");if(occupied){window.alert("Esse horário possui um agendamento. Cancele-o antes de excluir.");return;}setSlots(prev=>prev.filter(s=>s.id!==id));}
@@ -610,9 +641,6 @@ Valor: ${money(booking.price)}`)
 
         <div className="header-actions">
           <ThemeToggle theme={theme} setTheme={setTheme} />
-          <button className="header-admin" onClick={() => setAdminOpen(true)}>
-            Área do profissional ↗
-          </button>
         </div>
       </header>
 
@@ -818,6 +846,37 @@ Valor: ${money(booking.price)}`)
         </section>
       </main>
 
+      <section className="customer-manage-section" id="meu-agendamento">
+        <div className="customer-manage-inner">
+          <div>
+            <p className="eyebrow">PRECISOU MUDAR OS PLANOS?</p>
+            <h2>GERENCIE SEU <span>AGENDAMENTO.</span></h2>
+            <p>Consulte seus horários usando o WhatsApp informado na reserva. Você pode cancelar ou escolher outro horário.</p>
+          </div>
+          <div className="customer-manage-card">
+            <form className="customer-lookup-form" onSubmit={findCustomerAppointments}>
+              <label htmlFor="lookup-phone">WhatsApp usado no agendamento</label>
+              <input id="lookup-phone" value={lookupPhone} onChange={e => setLookupPhone(e.target.value)} placeholder="DDD + número" inputMode="tel" required />
+              <button type="submit" className="primary-button">CONSULTAR AGENDAMENTOS →</button>
+            </form>
+            {lookupResults && (
+              <div className="customer-lookup-results">
+                {lookupResults.length === 0 ? <p>Nenhum agendamento ativo encontrado para esse número.</p> : lookupResults.map(a => (
+                  <article className="customer-appointment-card" key={a.id}>
+                    <div><strong>{a.service}</strong><span>{a.date} · {a.time} · {money(a.price)}</span><small>Duração: {a.duration} minutos</small></div>
+                    <div className="customer-appointment-actions">
+                      <button type="button" className="outline-button" onClick={() => cancelAndReschedule(a)}>Remarcar</button>
+                      <button type="button" className="delete-service-button" onClick={() => cancelCustomerAppointment(a)}>Cancelar</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            <small className="customer-lookup-note">Nesta versão de testes, a consulta é feita no navegador em que o agendamento foi registrado. A consulta segura e sincronizada será habilitada com o banco de dados.</small>
+          </div>
+        </div>
+      </section>
+
       <footer className="site-footer">
         <a href="#inicio" className="site-brand">
           <span className="brand-icon">AB</span>
@@ -825,6 +884,7 @@ Valor: ${money(booking.price)}`)
         </a>
 
         <p>Rua Olímpio Costa, 87 · Areias · Recife - PE</p>
+        <a href="#meu-agendamento">Gerenciar agendamento</a>
         <span>© 2026 ALLAN BARBER · TODOS OS DIREITOS RESERVADOS</span>
       </footer>
 
