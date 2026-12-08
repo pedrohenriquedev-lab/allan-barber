@@ -15,6 +15,10 @@ const readStorage = (key, fallback) => { try { const value = localStorage.getIte
 const dateKey = (date) => { const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0"); return y+"-"+m+"-"+d; };
 const dateLabel = (value) => { const [y,m,d]=value.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString("pt-BR"); };
 const toMinutes = (time) => { const [h,m]=time.split(":").map(Number); return h*60+m; };
+const isSlotInFuture = (slot) => {
+  const now = new Date(), currentDate = dateKey(now);
+  return slot.date > currentDate || (slot.date === currentDate && toMinutes(slot.time) > now.getHours()*60 + now.getMinutes());
+};
 const hasConflict = (slot,service,appointments) => {
  const start=toMinutes(slot.time),end=start+Number(service.duration||0);
  return appointments.some(a=>{if(a.dateISO!==slot.date||a.status==="Cancelado")return false;const as=toMinutes(a.time),ae=as+Number(a.duration||0);return start<ae&&end>as;});
@@ -78,7 +82,7 @@ function App() {
 
   const today=dateKey(new Date());
   useEffect(()=>{if(!selectedDate&&dates.length)setSelectedDate(dates[0].key);},[dates,selectedDate]);
-  const selectedDaySlots=slots.filter(s=>s.active&&s.date===selectedDate).sort((a,b)=>a.time.localeCompare(b.time));
+  const selectedDaySlots=slots.filter(s=>s.active&&s.date===selectedDate&&isSlotInFuture(s)).sort((a,b)=>a.time.localeCompare(b.time));
   const availableTimes=selectedService?selectedDaySlots.filter(slot=>!hasConflict(slot,selectedService,appointments)):[];
   const completed=appointments.filter(a=>a.status==="Concluído");
   const revenue=completed.reduce((sum,a)=>sum+Number(a.price||0),0);
@@ -203,7 +207,7 @@ function App() {
   }
 
   function updateStatus(id,status){setAppointments(prev=>prev.map(a=>a.id===id?{...a,status}:a));}
-  function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today){window.alert("Não é possível cadastrar horários no passado.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
+  function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today||(slotDate===today&&toMinutes(slotTime)<=new Date().getHours()*60+new Date().getMinutes())){window.alert("Escolha uma data e um horário futuros.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
   function toggleSlot(id){setSlots(prev=>prev.map(s=>s.id===id?{...s,active:!s.active}:s));const current=slots.find(s=>s.id===id);if(current&&current.active&&current.date===selectedDate&&current.time===selectedTime)setSelectedTime("");}
   function deleteSlot(id){const slot=slots.find(s=>s.id===id);const occupied=slot&&appointments.some(a=>a.dateISO===slot.date&&a.time===slot.time&&a.status!=="Cancelado");if(occupied){window.alert("Esse horário possui um agendamento. Cancele-o antes de excluir.");return;}setSlots(prev=>prev.filter(s=>s.id!==id));}
 
@@ -341,8 +345,8 @@ Valor: ${money(booking.price)}`)
                   <section className="panel">
                     <div className="panel-heading">
                       <div>
-                        <h2>Agenda do dia</h2>
-                        <p>Resumo dos atendimentos</p>
+                        <h2>Próximos atendimentos</h2>
+                        <p>Resumo dos próximos horários reservados</p>
                       </div>
                       <button className="text-button" onClick={() => setActiveTab("appointments")}>
                         Ver todos →
@@ -693,8 +697,7 @@ Valor: ${money(booking.price)}`)
                   <button
                     className="service-select"
                     onClick={() => {
-                      setSelectedService(service);
-                      document.getElementById("agendar")?.scrollIntoView({ behavior: "smooth" });
+                      setSelectedService(service); setSelectedTime(""); document.getElementById("agendar")?.scrollIntoView({ behavior: "smooth" });
                     }}
                   >
                     ESCOLHER SERVIÇO <span>→</span>
@@ -736,7 +739,7 @@ Valor: ${money(booking.price)}`)
                   type="button"
                   key={s.id}
                   className={selectedService?.id === s.id ? "chosen" : ""}
-                  onClick={() => setSelectedService(s)}
+                  onClick={() => { setSelectedService(s); setSelectedTime(""); }}
                 >
                   <span>{s.name}</span>
                   <strong>{money(s.price)}</strong>
@@ -754,7 +757,7 @@ Valor: ${money(booking.price)}`)
 
             <div className="date-list">
               {dates.map((d) => {
-                const dayAvailable = slots.some(slot => slot.active && slot.date === d.key && (!selectedService || !hasConflict(slot, selectedService, appointments)));
+                const dayAvailable = slots.some(slot => slot.active && slot.date === d.key && isSlotInFuture(slot) && (!selectedService || !hasConflict(slot, selectedService, appointments)));
                 return <button type="button" key={d.key} disabled={!dayAvailable}
                   className={selectedDate === d.key ? "chosen" : ""}
                   onClick={() => { setSelectedDate(d.key); setSelectedTime(""); }}>
