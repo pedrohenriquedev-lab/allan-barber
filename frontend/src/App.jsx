@@ -218,7 +218,7 @@ function App() {
   function updateStatus(id,status){setAppointments(prev=>prev.map(a=>a.id===id?{...a,status}:a));}
   function findCustomerAppointments(e) {
     e.preventDefault();
-    const phone = lookupPhone.replace(/\\D/g, "");
+    const phone = lookupPhone.replace(/\D/g, "");
     if (phone.length < 10) { window.alert("Informe o WhatsApp com DDD usado no agendamento."); return; }
     setLookupResults(appointments.filter(a => a.phone === phone && a.status !== "Cancelado").sort((a,b) => (a.dateISO + a.time).localeCompare(b.dateISO + b.time)));
   }
