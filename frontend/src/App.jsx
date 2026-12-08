@@ -256,9 +256,12 @@ Valor: ${money(booking.price)}`)
                 </button>
               </form>
 
-              <small>
-                Versão demonstrativa: qualquer e-mail e senha permitem visualizar o painel.
-              </small>
+              {loginError && <p className="form-error" role="alert">{loginError}</p>}
+              <div className="local-access-note">
+                <strong>Acesso local de desenvolvimento</strong>
+                <span>E-mail: {LOCAL_ADMIN_EMAIL}</span><span>Senha: {LOCAL_ADMIN_PASSWORD}</span>
+                <small>Credenciais temporárias para testar localmente. Não utilize em publicação pública; a autenticação real será configurada depois.</small>
+              </div>
             </div>
           </div>
         ) : (
@@ -270,6 +273,7 @@ Valor: ${money(booking.price)}`)
               {[
                 ["overview", "▦", "Visão geral"],
                 ["appointments", "▤", "Agendamentos"],
+                ["availability", "◷", "Horários"],
                 ["services", "✂", "Serviços"],
                 ["finance", "◈", "Financeiro"],
               ].map(([id, icon, label]) => (
@@ -307,6 +311,8 @@ Valor: ${money(booking.price)}`)
                       ? "Visão geral"
                       : activeTab === "appointments"
                       ? "Agendamentos"
+                      : activeTab === "availability"
+                      ? "Disponibilidade"
                       : activeTab === "services"
                       ? "Serviços"
                       : "Financeiro"}
@@ -326,9 +332,9 @@ Valor: ${money(booking.price)}`)
                   <p className="muted">Acompanhe o movimento da sua barbearia.</p>
 
                   <div className="stats-grid">
-                    <Stat title="Agendamentos hoje" value={appointments.length} icon="▤" />
+                    <Stat title="Agendamentos hoje" value={todayAppointments.length} icon="▤" />
                     <Stat title="Concluídos" value={completed.length} icon="✓" />
-                    <Stat title="Próximos clientes" value={appointments.filter(a => a.status === "Confirmado").length} icon="◷" />
+                    <Stat title="Próximos clientes" value={upcomingAppointments.filter(a => a.status === "Confirmado" || a.status === "Pendente").length} icon="◷" />
                     <Stat title="Faturamento registrado" value={money(revenue)} icon="R$" />
                   </div>
 
@@ -344,11 +350,36 @@ Valor: ${money(booking.price)}`)
                     </div>
 
                     <AppointmentTable
-                      appointments={appointments.slice(0, 5)}
+                      appointments={upcomingAppointments.slice(0, 5)}
                       updateStatus={updateStatus}
                     />
                   </section>
                 </>
+              )}
+
+              {activeTab === "availability" && (
+                <section className="panel">
+                  <div className="panel-heading"><div><h2>Definir horários disponíveis</h2><p>Somente horários cadastrados aqui serão exibidos aos clientes.</p></div></div>
+                  <form className="availability-form" onSubmit={addAvailability}>
+                    <label>Data<input type="date" min={today} value={slotDate} onChange={e => setSlotDate(e.target.value)} required /></label>
+                    <label>Horário<input type="time" value={slotTime} onChange={e => setSlotTime(e.target.value)} required /></label>
+                    <button className="primary-button" type="submit">Adicionar horário +</button>
+                  </form>
+                  <div className="availability-list">
+                    <div className="panel-heading"><div><h3>Horários cadastrados</h3><p>{slots.length} horários no total</p></div></div>
+                    {slots.length === 0 ? <p className="empty-services">Nenhum horário cadastrado. Adicione as datas e os horários em que Allan poderá atender.</p> :
+                      [...slots].sort((a,b) => (a.date + " " + a.time).localeCompare(b.date + " " + b.time)).map(slot => {
+                        const occupied = appointments.some(a => a.dateISO === slot.date && a.time === slot.time && a.status !== "Cancelado");
+                        return <div className="availability-item" key={slot.id}>
+                          <div><strong>{dateLabel(slot.date)} · {slot.time}</strong><small>{occupied ? "Possui agendamento" : slot.active ? "Disponível para reserva" : "Bloqueado"}</small></div>
+                          <div className="availability-actions">
+                            <button type="button" className="outline-button" disabled={occupied} onClick={() => toggleSlot(slot.id)}>{slot.active ? "Bloquear" : "Liberar"}</button>
+                            <button type="button" className="delete-service-button" disabled={occupied} onClick={() => deleteSlot(slot.id)}>Excluir</button>
+                          </div>
+                        </div>;
+                      })}
+                  </div>
+                </section>
               )}
 
               {activeTab === "appointments" && (
@@ -525,7 +556,7 @@ Valor: ${money(booking.price)}`)
                   <div className="panel-heading">
                     <div>
                       <h2>Resumo financeiro</h2>
-                      <p>Valores dos atendimentos concluídos nesta demonstração</p>
+                      <p>Valores dos atendimentos marcados como concluídos</p>
                     </div>
                   </div>
 
@@ -544,9 +575,7 @@ Valor: ${money(booking.price)}`)
                     <strong>{money(completed.length ? revenue / completed.length : 0)}</strong>
                   </div>
 
-                  <p className="demo-note">
-                    Na versão final, os valores serão calculados a partir dos atendimentos reais.
-                  </p>
+                  <p className="local-data-note">O faturamento considera os atendimentos marcados como concluídos neste navegador. O controle de pagamento será adicionado na integração com o banco de dados.</p>
                 </section>
               )}
             </main>
@@ -724,36 +753,21 @@ Valor: ${money(booking.price)}`)
             </div>
 
             <div className="date-list">
-              {dates.map((d, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  className={selectedDate === i ? "chosen" : ""}
-                  onClick={() => {
-                    setSelectedDate(i);
-                    setSelectedTime("");
-                  }}
-                >
-                  <small>{d.day}</small>
-                  <strong>{d.number}</strong>
-                  <small>{d.month}</small>
-                </button>
-              ))}
+              {dates.map((d) => {
+                const dayAvailable = slots.some(slot => slot.active && slot.date === d.key && (!selectedService || !hasConflict(slot, selectedService, appointments)));
+                return <button type="button" key={d.key} disabled={!dayAvailable}
+                  className={selectedDate === d.key ? "chosen" : ""}
+                  onClick={() => { setSelectedDate(d.key); setSelectedTime(""); }}>
+                  <small>{d.day}</small><strong>{d.number}</strong><small>{d.month}</small>
+                </button>;
+              })}
             </div>
 
             <div className="time-list">
-              {times.map((t, i) => (
-                <button
-                  type="button"
-                  key={t}
-                  disabled={i === 2 || i === 7}
-                  className={selectedTime === t ? "chosen" : ""}
-                  onClick={() => setSelectedTime(t)}
-                >
-                  {t}
-                </button>
-              ))}
+              {availableTimes.map(slot => <button type="button" key={slot.id} className={selectedTime === slot.time ? "chosen" : ""} onClick={() => setSelectedTime(slot.time)}>{slot.time}</button>)}
             </div>
+            {!selectedService && <p className="schedule-hint">Selecione um serviço para consultar os horários disponíveis.</p>}
+            {selectedService && availableTimes.length === 0 && <p className="schedule-hint">Não há horários disponíveis nesta data. Escolha outra data ou entre em contato com a barbearia.</p>}
 
             <div className="form-title">
               <span>03</span>
@@ -772,7 +786,7 @@ Valor: ${money(booking.price)}`)
               />
 
               <input
-                placeholder="WhatsApp / telefone"
+                placeholder="WhatsApp / telefone com DDD"
                 value={customer.phone}
                 onChange={e => setCustomer({ ...customer, phone: e.target.value })}
                 required
@@ -795,7 +809,7 @@ Valor: ${money(booking.price)}`)
             </button>
 
             <small className="form-disclaimer">
-              Ao confirmar, você estará solicitando a reserva do horário selecionado.
+              O horário será registrado neste navegador. A sincronização entre dispositivos será habilitada na integração com banco de dados.
             </small>
           </form>
         </section>
@@ -868,7 +882,7 @@ function Stat({ title, value, icon }) {
       <span className="stat-icon">{icon}</span>
       <p>{title}</p>
       <strong>{value}</strong>
-      <small>Dados demonstrativos</small>
+      <small>Dados salvos neste navegador</small>
     </div>
   );
 }
@@ -880,8 +894,7 @@ function AppointmentTable({ appointments, updateStatus }) {
         <thead>
           <tr>
             <th>CLIENTE</th>
-            <th>SERVIÇO</th>
-            <th>HORÁRIO</th>
+            <th>SERVIÇO</th><th>DATA</th><th>HORÁRIO</th>
             <th>VALOR</th>
             <th>STATUS</th>
           </tr>
@@ -891,8 +904,7 @@ function AppointmentTable({ appointments, updateStatus }) {
           {appointments.map(a => (
             <tr key={a.id}>
               <td><strong>{a.name}</strong></td>
-              <td>{a.service}</td>
-              <td>{a.time}</td>
+              <td>{a.service}</td><td>{a.date || "—"}</td><td>{a.time}</td>
               <td>{money(a.price)}</td>
               <td>
                 <select

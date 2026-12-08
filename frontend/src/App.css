@@ -1735,26 +1735,20 @@ img { max-width: 100%; }
   }
 }
 /* Disponibilidade local e estados funcionais */
-.form-error { color: #e34b55; font-size: 12px; margin: 8px 0; }
-.local-access-note, .local-data-note { display:flex; flex-direction:column; gap:6px; margin-top:18px; padding:14px; border:1px solid var(--line,#343b45); border-radius:9px; background:rgba(128,140,155,.08); font-size:12px; line-height:1.55; }
-.local-access-note small, .local-data-note { color:var(--muted,#9aa4b1); }
-.availability-form { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:end; margin:20px 0 28px; }
-.availability-form label { display:flex; flex-direction:column; gap:7px; color:var(--muted); font-size:12px; font-weight:700; }
-.availability-form input { min-height:44px; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:7px; background:var(--input-bg,#11161c); color:inherit; }
-.availability-form .primary-button { min-height:44px; border:0; cursor:pointer; }
-.availability-item { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); }
-.availability-item>div:first-child { display:flex; flex-direction:column; gap:5px; }
-.availability-item small, .table-phone { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
-.availability-actions { display:flex; gap:8px; }
-.availability-actions button { min-height:34px; padding:0 10px; font-size:11px; }
-.availability-actions button:disabled { opacity:.45; cursor:not-allowed; }
-.schedule-hint { margin:10px 0; color:var(--muted); font-size:12px; line-height:1.5; }
-.date-list button:disabled { opacity:.35; cursor:not-allowed; }
-.admin-shell[data-theme="light"] .availability-form input { background:#fff; color:#202832; }
-@media(max-width:700px) {
- .availability-form { grid-template-columns:1fr 1fr; }
- .availability-form .primary-button { grid-column:1/-1; width:100%; }
- .availability-item { align-items:flex-start; flex-direction:column; }
- .availability-actions { width:100%; }
- .availability-actions button { flex:1; }
-}
+.form-error{color:#e34b55;font-size:12px;margin:8px 0}
+.local-access-note,.local-data-note{display:flex;flex-direction:column;gap:6px;margin-top:18px;padding:14px;border:1px solid var(--line,#343b45);border-radius:9px;background:rgba(128,140,155,.08);font-size:12px;line-height:1.55}
+.local-access-note small,.local-data-note{color:var(--muted,#9aa4b1)}
+.availability-form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin:20px 0 28px}
+.availability-form label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px;font-weight:700}
+.availability-form input{min-height:44px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:7px;background:var(--input-bg,#11161c);color:inherit}
+.availability-form .primary-button{min-height:44px;border:0;cursor:pointer}
+.availability-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.availability-item>div:first-child{display:flex;flex-direction:column;gap:5px}
+.availability-item small,.table-phone{display:block;margin-top:4px;color:var(--muted);font-size:11px}
+.availability-actions{display:flex;gap:8px}
+.availability-actions button{min-height:34px;padding:0 10px;font-size:11px}
+.availability-actions button:disabled{opacity:.45;cursor:not-allowed}
+.schedule-hint{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.5}
+.date-list button:disabled{opacity:.35;cursor:not-allowed}
+.admin-shell[data-theme="light"] .availability-form input{background:#fff;color:#202832}
+@media(max-width:700px){.availability-form{grid-template-columns:1fr 1fr}.availability-form .primary-button{grid-column:1/-1;width:100%}.availability-item{align-items:flex-start;flex-direction:column}.availability-actions{width:100%}.availability-actions button{flex:1}}
