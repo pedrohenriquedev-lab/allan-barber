@@ -30,6 +30,32 @@ const hasConflict = (slot,service,appointments) => {
  const start=toMinutes(slot.time),end=start+Number(service.duration||0);
  return appointments.some(a=>{if(a.dateISO!==slot.date||a.status==="Cancelado")return false;const as=toMinutes(a.time),ae=as+Number(a.duration||0);return start<ae&&end>as;});
 };
+const isSlotOccupied = (slot, appointments) => appointments.some(a => {
+  if (a.dateISO !== slot.date || a.status === "Cancelado") return false;
+  const start = toMinutes(a.time);
+  const end = start + Number(a.duration || 0);
+  return toMinutes(slot.time) >= start && toMinutes(slot.time) < end;
+});
+const compressServiceImage = async file => {
+  if (!file || !file.type.startsWith("image/")) throw new Error("Selecione um arquivo de imagem.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("A imagem deve ter no máximo 12 MB.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 900 / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.76));
+  if (!blob) throw new Error("Não foi possível processar essa imagem.");
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    reader.readAsDataURL(blob);
+  });
+};
 
 const money = (value) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -52,6 +78,7 @@ function App() {
   const [serviceEditorOpen, setServiceEditorOpen] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState(null);
   const [serviceForm, setServiceForm] = useState({ name: "", description: "", price: "", duration: "", image: "" });
+  const [imageError, setImageError] = useState("");
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
@@ -94,6 +121,9 @@ function App() {
   const selectedDaySlots=slots.filter(s=>s.active&&s.date===selectedDate&&isSlotInFuture(s)).sort((a,b)=>a.time.localeCompare(b.time));
   const availableTimes=selectedService?selectedDaySlots.filter(slot=>!hasConflict(slot,selectedService,appointments)):[];
   const completed=appointments.filter(a=>a.status==="Concluído");
+  const cancelledAppointments=appointments.filter(a=>a.status==="Cancelado");
+  const activeAppointments=appointments.filter(a=>a.status==="Confirmado"||a.status==="Pendente");
+  const cancellationRate=appointments.length ? Math.round(cancelledAppointments.length/appointments.length*100) : 0;
   const revenue=completed.reduce((sum,a)=>sum+Number(a.price||0),0);
   const todayAppointments=appointments.filter(a=>a.dateISO===today&&a.status!=="Cancelado");
   const upcomingAppointments=appointments.filter(a=>a.status!=="Cancelado"&&a.dateISO>=today).sort((a,b)=>(a.dateISO+" "+a.time).localeCompare(b.dateISO+" "+b.time));
@@ -124,7 +154,21 @@ function App() {
     else setLoginError("E-mail ou senha incorretos. Utilize as credenciais locais exibidas abaixo.");
   }
 
+  async function handleServiceImageUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setImageError("");
+    try {
+      const image = await compressServiceImage(file);
+      setServiceForm(prev => ({ ...prev, image }));
+    } catch (error) {
+      setImageError(error.message || "Não foi possível carregar a imagem.");
+    }
+    event.target.value = "";
+  }
+
   function openNewService() {
+    setImageError("");
     setEditingServiceId(null);
     setServiceForm({
       name: "",
@@ -137,6 +181,7 @@ function App() {
   }
 
   function openEditService(service) {
+    setImageError("");
     setEditingServiceId(service.id);
 
     setServiceForm({
@@ -346,8 +391,11 @@ function App() {
 
                   <div className="stats-grid">
                     <Stat title="Agendamentos hoje" value={todayAppointments.length} icon="▤" />
+                    <Stat title="Total de reservas" value={appointments.length} icon="▦" />
+                    <Stat title="Em aberto" value={activeAppointments.length} icon="◷" />
                     <Stat title="Concluídos" value={completed.length} icon="✓" />
-                    <Stat title="Próximos clientes" value={upcomingAppointments.filter(a => a.status === "Confirmado" || a.status === "Pendente").length} icon="◷" />
+                    <Stat title="Cancelamentos" value={cancelledAppointments.length} icon="×" />
+                    <Stat title="Taxa de cancelamento" value={cancellationRate + "%"} icon="%" />
                     <Stat title="Faturamento registrado" value={money(revenue)} icon="R$" />
                   </div>
 
@@ -382,9 +430,9 @@ function App() {
                     <div className="panel-heading"><div><h3>Horários cadastrados</h3><p>{slots.length} horários no total</p></div></div>
                     {slots.length === 0 ? <p className="empty-services">Nenhum horário cadastrado. Adicione as datas e os horários em que Allan poderá atender.</p> :
                       [...slots].sort((a,b) => (a.date + " " + a.time).localeCompare(b.date + " " + b.time)).map(slot => {
-                        const occupied = appointments.some(a => a.dateISO === slot.date && a.time === slot.time && a.status !== "Cancelado");
+                        const occupied = isSlotOccupied(slot, appointments);
                         return <div className="availability-item" key={slot.id}>
-                          <div><strong>{dateLabel(slot.date)} · {slot.time}</strong><small>{occupied ? "Possui agendamento" : slot.active ? "Disponível para reserva" : "Bloqueado"}</small></div>
+                          <div><strong>{dateLabel(slot.date)} · {slot.time}</strong><small>{occupied ? "Dentro do período de um atendimento" : slot.active ? "Disponível para reserva" : "Bloqueado"}</small></div>
                           <div className="availability-actions">
                             <button type="button" className="outline-button" disabled={occupied} onClick={() => toggleSlot(slot.id)}>{slot.active ? "Bloquear" : "Liberar"}</button>
                             <button type="button" className="delete-service-button" disabled={occupied} onClick={() => deleteSlot(slot.id)}>Excluir</button>
@@ -493,15 +541,29 @@ function App() {
                           />
                         </label>
 
-                        <label className="service-image-field">
-                          URL da imagem (opcional)
-                          <input
-                            type="url"
-                            value={serviceForm.image}
-                            onChange={e => setServiceForm({ ...serviceForm, image: e.target.value })}
-                            placeholder="https://..."
-                          />
-                        </label>
+                        <div className="service-image-field">
+                          <label className="image-upload-label">
+                            Foto do corte
+                            <input type="file" accept="image/*" onChange={handleServiceImageUpload} />
+                          </label>
+                          <p className="image-upload-help">Escolha uma foto do computador ou celular. A imagem será otimizada automaticamente.</p>
+                          {imageError && <p className="form-error" role="alert">{imageError}</p>}
+                          {serviceForm.image && (
+                            <div className="service-image-preview">
+                              <img src={serviceForm.image} alt="Prévia da foto do serviço" />
+                              <button type="button" className="delete-service-button" onClick={() => setServiceForm(prev => ({ ...prev, image: "" }))}>Remover foto</button>
+                            </div>
+                          )}
+                          <label className="image-url-fallback">
+                            Ou informe um link de imagem
+                            <input
+                              type="url"
+                              value={serviceForm.image.startsWith("data:") ? "" : serviceForm.image}
+                              onChange={e => setServiceForm({ ...serviceForm, image: e.target.value })}
+                              placeholder="https://..."
+                            />
+                          </label>
+                        </div>
                       </div>
 
                       <div className="service-editor-actions">
