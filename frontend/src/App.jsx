@@ -221,7 +221,6 @@ function App() {
     setAppointments(prev => prev.map(a => a.id === cancelTarget.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
     window.history.replaceState({}, "", window.location.pathname);
     window.alert("Agendamento cancelado. O horário foi liberado.");
-    window.location.reload();
   }
   function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today||(slotDate===today&&toMinutes(slotTime)<=new Date().getHours()*60+new Date().getMinutes())){window.alert("Escolha uma data e um horário futuros.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
   function toggleSlot(id){setSlots(prev=>prev.map(s=>s.id===id?{...s,active:!s.active}:s));const current=slots.find(s=>s.id===id);if(current&&current.active&&current.date===selectedDate&&current.time===selectedTime)setSelectedTime("");}
