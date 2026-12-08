@@ -62,10 +62,10 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
-  const [lookupPhone, setLookupPhone] = useState("");
-  const [lookupResults, setLookupResults] = useState(null);
 
   const [appointments, setAppointments] = useState(() => readStorage(STORAGE.appointments, []));
+  const cancelToken = new URLSearchParams(window.location.search).get("cancelar");
+  const cancelTarget = cancelToken ? appointments.find(a => a.cancelToken === cancelToken && a.status !== "Cancelado") : null;
 
   useEffect(() => {
     try {
@@ -105,7 +105,7 @@ function App() {
     if(!selectedService||!selectedTime||customer.name.trim().length<2||phone.length<10)return;
     const chosenSlot=slots.find(s=>s.active&&s.date===selectedDate&&s.time===selectedTime);
     if(!chosenSlot||hasConflict(chosenSlot,selectedService,appointments)){window.alert("Esse horário não está mais disponível. Escolha outro.");setSelectedTime("");return;}
-    const newBooking={id:"booking-"+Date.now(),name:customer.name.trim(),phone,serviceId:selectedService.id,service:selectedService.name,price:Number(selectedService.price),duration:Number(selectedService.duration),time:selectedTime,dateISO:selectedDate,date:dateLabel(selectedDate),status:"Confirmado",createdAt:new Date().toISOString()};
+    const newBooking={id:"booking-"+Date.now(),cancelToken:window.crypto?.randomUUID?.()||("cancel-"+Date.now()+"-"+Math.random().toString(36).slice(2)),name:customer.name.trim(),phone,serviceId:selectedService.id,service:selectedService.name,price:Number(selectedService.price),duration:Number(selectedService.duration),time:selectedTime,dateISO:selectedDate,date:dateLabel(selectedDate),status:"Confirmado",createdAt:new Date().toISOString()};
     setAppointments(prev=>[...prev,newBooking]);setBooking(newBooking);
   }
 
@@ -216,39 +216,18 @@ function App() {
   }
 
   function updateStatus(id,status){setAppointments(prev=>prev.map(a=>a.id===id?{...a,status}:a));}
-  function findCustomerAppointments(e) {
-    e.preventDefault();
-    const phone = lookupPhone.replace(/\D/g, "");
-    if (phone.length < 10) { window.alert("Informe o WhatsApp com DDD usado no agendamento."); return; }
-    setLookupResults(appointments.filter(a => a.phone === phone && a.status !== "Cancelado").sort((a,b) => (a.dateISO + a.time).localeCompare(b.dateISO + b.time)));
-  }
-  function cancelCustomerAppointment(appointment) {
-    if (!window.confirm("Deseja realmente cancelar este agendamento?")) return;
-    setAppointments(prev => prev.map(a => a.id === appointment.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
-    setLookupResults(prev => (prev || []).filter(a => a.id !== appointment.id));
-  }
-  function cancelAndReschedule(appointment) {
-    if (!window.confirm("O horário atual será cancelado. Deseja continuar para escolher outro horário?")) return;
-    setAppointments(prev => prev.map(a => a.id === appointment.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
-    const service = services.find(s => s.id === appointment.serviceId) || { id: appointment.serviceId, name: appointment.service, price: appointment.price, duration: appointment.duration };
-    setSelectedService(service);
-    setSelectedDate(appointment.dateISO);
-    setSelectedTime("");
-    setCustomer({ name: appointment.name, phone: appointment.phone });
-    setLookupResults(null);
-    document.getElementById("agendar")?.scrollIntoView({ behavior: "smooth" });
+  function cancelBookingByToken() {
+    if (!cancelTarget || !window.confirm("Deseja cancelar este agendamento?")) return;
+    setAppointments(prev => prev.map(a => a.id === cancelTarget.id ? { ...a, status: "Cancelado", cancelledAt: new Date().toISOString() } : a));
+    window.history.replaceState({}, "", window.location.pathname);
+    window.alert("Agendamento cancelado. O horário foi liberado.");
+    window.location.reload();
   }
   function addAvailability(e){e.preventDefault();if(!slotDate||!slotTime)return;if(slotDate<today||(slotDate===today&&toMinutes(slotTime)<=new Date().getHours()*60+new Date().getMinutes())){window.alert("Escolha uma data e um horário futuros.");return;}if(slots.some(s=>s.date===slotDate&&s.time===slotTime)){window.alert("Esse horário já foi cadastrado.");return;}setSlots(prev=>[...prev,{id:"slot-"+Date.now(),date:slotDate,time:slotTime,active:true}]);}
   function toggleSlot(id){setSlots(prev=>prev.map(s=>s.id===id?{...s,active:!s.active}:s));const current=slots.find(s=>s.id===id);if(current&&current.active&&current.date===selectedDate&&current.time===selectedTime)setSelectedTime("");}
   function deleteSlot(id){const slot=slots.find(s=>s.id===id);const occupied=slot&&appointments.some(a=>a.dateISO===slot.date&&a.time===slot.time&&a.status!=="Cancelado");if(occupied){window.alert("Esse horário possui um agendamento. Cancele-o antes de excluir.");return;}setSlots(prev=>prev.filter(s=>s.id!==id));}
 
-  const whatsappMessage = booking
-    ? encodeURIComponent(`Olá! Meu agendamento no Allan Barber foi realizado.
-Serviço: ${booking.service}
-Data: ${booking.date}
-Horário: ${booking.time}
-Valor: ${money(booking.price)}`)
-    : "";
+
 
   if (adminOpen) {
     return (
@@ -846,36 +825,7 @@ Valor: ${money(booking.price)}`)
         </section>
       </main>
 
-      <section className="customer-manage-section" id="meu-agendamento">
-        <div className="customer-manage-inner">
-          <div>
-            <p className="eyebrow">PRECISOU MUDAR OS PLANOS?</p>
-            <h2>GERENCIE SEU <span>AGENDAMENTO.</span></h2>
-            <p>Consulte seus horários usando o WhatsApp informado na reserva. Você pode cancelar ou escolher outro horário.</p>
-          </div>
-          <div className="customer-manage-card">
-            <form className="customer-lookup-form" onSubmit={findCustomerAppointments}>
-              <label htmlFor="lookup-phone">WhatsApp usado no agendamento</label>
-              <input id="lookup-phone" value={lookupPhone} onChange={e => setLookupPhone(e.target.value)} placeholder="DDD + número" inputMode="tel" required />
-              <button type="submit" className="primary-button">CONSULTAR AGENDAMENTOS →</button>
-            </form>
-            {lookupResults && (
-              <div className="customer-lookup-results">
-                {lookupResults.length === 0 ? <p>Nenhum agendamento ativo encontrado para esse número.</p> : lookupResults.map(a => (
-                  <article className="customer-appointment-card" key={a.id}>
-                    <div><strong>{a.service}</strong><span>{a.date} · {a.time} · {money(a.price)}</span><small>Duração: {a.duration} minutos</small></div>
-                    <div className="customer-appointment-actions">
-                      <button type="button" className="outline-button" onClick={() => cancelAndReschedule(a)}>Remarcar</button>
-                      <button type="button" className="delete-service-button" onClick={() => cancelCustomerAppointment(a)}>Cancelar</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-            <small className="customer-lookup-note">Nesta versão de testes, a consulta é feita no navegador em que o agendamento foi registrado. A consulta segura e sincronizada será habilitada com o banco de dados.</small>
-          </div>
-        </div>
-      </section>
+
 
       <footer className="site-footer">
         <a href="#inicio" className="site-brand">
@@ -884,17 +834,28 @@ Valor: ${money(booking.price)}`)
         </a>
 
         <p>Rua Olímpio Costa, 87 · Areias · Recife - PE</p>
-        <a href="#meu-agendamento">Gerenciar agendamento</a>
         <span>© 2026 ALLAN BARBER · TODOS OS DIREITOS RESERVADOS</span>
       </footer>
+
+      {cancelTarget && !booking && (
+        <div className="modal-backdrop">
+          <div className="confirmation-modal">
+            <p className="eyebrow">GERENCIAR RESERVA</p>
+            <h2>CANCELAR AGENDAMENTO?</h2>
+            <p>{cancelTarget.name}, este link permite cancelar o horário reservado para {cancelTarget.date} às {cancelTarget.time} ({cancelTarget.service}).</p>
+            <button className="primary-button full-button" onClick={cancelBookingByToken}>CONFIRMAR CANCELAMENTO</button>
+            <a className="cancel-booking-link" href={window.location.pathname}>Manter meu agendamento</a>
+          </div>
+        </div>
+      )}
 
       {booking && (
         <div className="modal-backdrop">
           <div className="confirmation-modal">
             <div className="success-icon">✓</div>
-            <p className="eyebrow">RESERVA REALIZADA</p>
-            <h2>HORÁRIO SOLICITADO!</h2>
-            <p>Obrigado, {booking.name}. Confira os detalhes do seu agendamento.</p>
+            <p className="eyebrow">AGENDAMENTO CONFIRMADO</p>
+            <h2>HORÁRIO RESERVADO!</h2>
+            <p>Obrigado, {booking.name}. Seu horário já está registrado na agenda profissional do Allan.</p>
 
             <div className="confirmation-details">
               <div><span>Serviço</span><strong>{booking.service}</strong></div>
@@ -903,13 +864,8 @@ Valor: ${money(booking.price)}`)
               <div><span>Valor</span><strong>{money(booking.price)}</strong></div>
             </div>
 
-            <a
-              className="primary-button full-button"
-              href={`https://wa.me/?text=${whatsappMessage}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              ENVIAR PELO WHATSAPP ↗
+            <a className="cancel-booking-link" href={`?cancelar=${booking.cancelToken}`} target="_blank" rel="noreferrer">
+              Preciso cancelar este agendamento
             </a>
 
             <button className="text-button close-modal" onClick={closeBooking}>
@@ -957,6 +913,7 @@ function AppointmentTable({ appointments, updateStatus }) {
         <thead>
           <tr>
             <th>CLIENTE</th>
+            <th>CONTATO</th>
             <th>SERVIÇO</th><th>DATA</th><th>HORÁRIO</th>
             <th>VALOR</th>
             <th>STATUS</th>
@@ -967,6 +924,7 @@ function AppointmentTable({ appointments, updateStatus }) {
           {appointments.map(a => (
             <tr key={a.id}>
               <td><strong>{a.name}</strong></td>
+              <td>{a.phone || "—"}</td>
               <td>{a.service}</td><td>{a.date || "—"}</td><td>{a.time}</td>
               <td>{money(a.price)}</td>
               <td>
