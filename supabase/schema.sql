@@ -14,12 +14,12 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $func$
   select exists (
     select 1 from public.admin_users
     where user_id = auth.uid()
   );
-$;
+$func$;
 revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to authenticated;
 
@@ -232,7 +232,7 @@ as $$
   from public.availability_slots s
   where s.active = true
     and s.slot_date between p_from and p_to
-    and s.slot_date >= current_date
+    and s.slot_date >= (now() at time zone 'America/Recife')::date
     and not exists (
       select 1
       from public.bookings b
