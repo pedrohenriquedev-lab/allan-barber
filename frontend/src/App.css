@@ -1750,3 +1750,5 @@ img { max-width: 100%; }
     flex-wrap: wrap;
   }
 }
+.login-error { color: #ff7b83; background: rgba(201,52,61,.12); border: 1px solid rgba(201,52,61,.4); padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
+.login-security-note { display: block; margin-top: 14px; color: #a3a6ad; line-height: 1.5; }
