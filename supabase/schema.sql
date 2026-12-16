@@ -143,7 +143,7 @@ begin
     raise exception 'Informe seu nome completo.';
   end if;
 
-  if length(regexp_replace(coalesce(p_customer_phone, ''), '\\D', '', 'g')) < 10 then
+  if length(regexp_replace(coalesce(p_customer_phone, ''), '\D', '', 'g')) < 10 then
     raise exception 'Informe um telefone válido.';
   end if;
 
@@ -190,7 +190,7 @@ begin
   ) values (
     v_slot.id, v_service.id, v_service.name, v_service.price,
     v_service.duration_minutes, trim(p_customer_name),
-    regexp_replace(p_customer_phone, '\\D', '', 'g')
+    regexp_replace(p_customer_phone, '\D', '', 'g')
   )
   returning * into v_booking;
 
