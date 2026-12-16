@@ -47,6 +47,10 @@ function App() {
   const [selectedTime, setSelectedTime] = useState("");
   const [customer, setCustomer] = useState({ name: "", phone: "" });
   const [booking, setBooking] = useState(null);
+  const [bookingError, setBookingError] = useState("");
+  const [availabilitySlots, setAvailabilitySlots] = useState([]);
+  const [isBooking, setIsBooking] = useState(false);
+  const [adminError, setAdminError] = useState("");
   const [adminOpen, setAdminOpen] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [email, setEmail] = useState("");
@@ -84,32 +88,104 @@ function App() {
         number: date.getDate(),
         month: date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
         full: date.toLocaleDateString("pt-BR"),
+        iso: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
       });
     }
 
     return result;
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    async function loadCatalog() {
+      if (!supabase) return;
+      try {
+        const rows = await supabase.from("services").select("*").eq("active", true).order("name");
+        if (!active || !Array.isArray(rows) || rows.length === 0) return;
+        setServices(rows.map(row => ({
+          id: row.id,
+          name: row.name,
+          description: row.description || "",
+          price: Number(row.price),
+          duration: Number(row.duration_minutes),
+          image: row.image_url || "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700",
+        })));
+      } catch (error) { console.error("Falha ao carregar catálogo:", error); }
+    }
+    loadCatalog();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSlots() {
+      setAvailabilitySlots([]);
+      if (!supabase || !selectedService || !dates[selectedDate]) return;
+      try {
+        const rows = await supabase.rpc("get_available_slots", {
+          p_from: dates[selectedDate].iso,
+          p_to: dates[selectedDate].iso,
+          p_duration_minutes: selectedService.duration,
+        });
+        if (active) setAvailabilitySlots(rows || []);
+      } catch (error) {
+        if (active) setBookingError("Não foi possível consultar horários: " + error.message);
+      }
+    }
+    loadSlots();
+    return () => { active = false; };
+  }, [selectedDate, selectedService?.id, selectedService?.duration]);
+
   const completed = appointments.filter(a => a.status === "Concluído");
   const revenue = completed.reduce((sum, a) => sum + a.price, 0);
 
-  function submitBooking(e) {
+  async function submitBooking(e) {
     e.preventDefault();
-
+    setBookingError("");
     if (!selectedService || !selectedTime || !customer.name.trim() || !customer.phone.trim()) return;
-
-    const newBooking = {
-      id: Date.now(),
-      name: customer.name,
-      service: selectedService.name,
-      price: selectedService.price,
-      time: selectedTime,
-      date: dates[selectedDate].full,
-      status: "Confirmado",
-    };
-
-    setAppointments(prev => [...prev, newBooking]);
-    setBooking(newBooking);
+    if (!supabase || !isSupabaseConfigured) {
+      setBookingError("O agendamento online ainda não está configurado. Entre em contato com a barbearia pelo WhatsApp.");
+      return;
+    }
+    const slot = availabilitySlots.find(item => item.start_time.slice(0, 5) === selectedTime);
+    if (!slot) {
+      setBookingError("Este horário não está mais disponível. Atualize a data e escolha outro.");
+      return;
+    }
+    setIsBooking(true);
+    try {
+      const result = await supabase.rpc("create_booking", {
+        p_slot_id: slot.id,
+        p_service_id: selectedService.id,
+        p_customer_name: customer.name.trim(),
+        p_customer_phone: customer.phone.trim(),
+      });
+      const created = Array.isArray(result) ? result[0] : result;
+      const newBooking = {
+        id: created?.id || crypto.randomUUID(),
+        name: customer.name.trim(),
+        phone: customer.phone.trim(),
+        service: selectedService.name,
+        price: Number(selectedService.price),
+        time: selectedTime,
+        date: dates[selectedDate].full,
+        status: "Confirmado",
+      };
+      setBooking(newBooking);
+      setAvailabilitySlots(prev => prev.filter(item => item.id !== slot.id));
+    } catch (error) {
+      setBookingError(error.message || "Não foi possível concluir a reserva. Tente outro horário.");
+      try {
+        const refreshed = await supabase.rpc("get_available_slots", {
+          p_from: dates[selectedDate].iso,
+          p_to: dates[selectedDate].iso,
+          p_duration_minutes: selectedService.duration,
+        });
+        setAvailabilitySlots(refreshed || []);
+      } catch { /* mantém a mensagem original */ }
+    } finally {
+      setIsBooking(false);
+    }
   }
 
   function closeBooking() {
@@ -152,6 +228,25 @@ function App() {
     }
 
     setLoggedIn(true);
+    setAdminError("");
+    try {
+      const rows = await supabase
+        .from("bookings")
+        .select("id,customer_name,customer_phone,service_name,price,status,payment_status,availability_slots(slot_date,start_time)")
+        .order("created_at", { ascending: false });
+      setAppointments((rows || []).map(row => ({
+        id: row.id,
+        name: row.customer_name,
+        phone: row.customer_phone,
+        service: row.service_name,
+        price: Number(row.price),
+        time: row.availability_slots?.start_time?.slice(0, 5) || "--:--",
+        date: row.availability_slots?.slot_date || "",
+        status: row.status,
+      })));
+    } catch (error) {
+      setAdminError("Não foi possível carregar os agendamentos: " + error.message);
+    }
   }
 
   function openNewService() {
@@ -180,55 +275,37 @@ function App() {
     setServiceEditorOpen(true);
   }
 
-  function saveService(e) {
+  async function saveService(e) {
     e.preventDefault();
-
     const name = serviceForm.name.trim();
     const price = Number(serviceForm.price);
     const duration = Number(serviceForm.duration);
-
-    if (
-      !name ||
-      !Number.isFinite(price) ||
-      price < 0 ||
-      !Number.isInteger(duration) ||
-      duration <= 0
-    ) {
-      return;
-    }
-
-    if (editingServiceId !== null) {
-      const updated = {
-        ...services.find(s => s.id === editingServiceId),
-        ...serviceForm,
-        name,
-        price,
-        duration,
-        image: serviceForm.image.trim() || "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700",
-      };
-
-      setServices(prev =>
-        prev.map(s => s.id === editingServiceId ? updated : s)
-      );
-
-      setSelectedService(prev =>
-        prev?.id === editingServiceId ? updated : prev
-      );
-    } else {
-      const created = {
-        id: Date.now(),
-        name,
-        description: serviceForm.description.trim() || "Serviço profissional da barbearia.",
-        price,
-        duration,
-        image: serviceForm.image.trim() || "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700",
-      };
-
-      setServices(prev => [...prev, created]);
-    }
-
-    setServiceEditorOpen(false);
-    setEditingServiceId(null);
+    if (!name || !Number.isFinite(price) || price < 0 || !Number.isInteger(duration) || duration <= 0) return;
+    if (!supabase) { setAdminError("Configure o Supabase antes de alterar o catálogo."); return; }
+    const record = {
+      name,
+      description: serviceForm.description.trim(),
+      price,
+      duration_minutes: duration,
+      image_url: serviceForm.image.trim() || "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700",
+      active: true,
+    };
+    try {
+      if (editingServiceId !== null) {
+        const result = await supabase.from("services").update(record).eq("id", editingServiceId).select("*");
+        const row = result?.[0];
+        const updated = { ...services.find(item => item.id === editingServiceId), ...record, id: editingServiceId, duration, image: record.image_url };
+        setServices(prev => prev.map(item => item.id === editingServiceId ? updated : item));
+        setSelectedService(prev => prev?.id === editingServiceId ? updated : prev);
+      } else {
+        const result = await supabase.from("services").insert(record).select("*");
+        const row = result?.[0];
+        if (row) setServices(prev => [...prev, { id: row.id, name: row.name, description: row.description, price: Number(row.price), duration: row.duration_minutes, image: row.image_url }]);
+      }
+      setServiceEditorOpen(false);
+      setEditingServiceId(null);
+      setAdminError("");
+    } catch (error) { setAdminError("Não foi possível salvar o serviço: " + error.message); }
   }
 
   function deleteService(id) {
@@ -238,17 +315,23 @@ function App() {
       return;
     }
 
-    setServices(prev => prev.filter(s => s.id !== id));
-
-    setSelectedService(prev =>
-      prev?.id === id ? null : prev
-    );
+    if (supabase) {
+      supabase.from("services").update({ active: false }).eq("id", id)
+        .then(() => setServices(prev => prev.filter(item => item.id !== id)))
+        .catch(error => setAdminError("Não foi possível desativar o serviço: " + error.message));
+    } else {
+      setAdminError("Configure o Supabase antes de alterar o catálogo.");
+    }
+    setSelectedService(prev => prev?.id === id ? null : prev);
   }
 
-  function updateStatus(id, status) {
-    setAppointments(prev =>
-      prev.map(a => a.id === id ? { ...a, status } : a)
-    );
+  async function updateStatus(id, status) {
+    if (!supabase) return;
+    try {
+      await supabase.from("bookings").update({ status }).eq("id", id);
+      setAppointments(prev => prev.map(item => item.id === id ? { ...item, status } : item));
+      setAdminError("");
+    } catch (error) { setAdminError("Não foi possível atualizar o agendamento: " + error.message); }
   }
 
   const whatsappMessage = booking
@@ -367,6 +450,7 @@ Valor: ${money(booking.price)}`)
                 </div>
               </header>
 
+              {adminError && <p className="login-error" role="alert">{adminError}</p>}
               {activeTab === "overview" && (
                 <>
                   <p className="muted">Acompanhe o movimento da sua barbearia.</p>
@@ -436,7 +520,7 @@ Valor: ${money(booking.price)}`)
                       <div className="service-editor-heading">
                         <div>
                           <h3>{editingServiceId !== null ? "Editar serviço" : "Novo serviço"}</h3>
-                          <p>O catálogo será sincronizado após a conexão do banco de dados.</p>
+                          <p>As alterações são gravadas no banco de dados.</p>
                         </div>
 
                         <button
@@ -560,7 +644,7 @@ Valor: ${money(booking.price)}`)
                   )}
 
                   <p className="demo-note">
-                    Atenção: nesta etapa, as alterações do catálogo ainda ficam salvas apenas neste navegador.
+                    O catálogo administrativo usa o banco de dados compartilhado.
                   </p>
                 </section>
               )}
@@ -590,7 +674,7 @@ Valor: ${money(booking.price)}`)
                   </div>
 
                   <p className="demo-note">
-                    O faturamento será calculado a partir dos atendimentos registrados no sistema.
+                    O faturamento considera os atendimentos concluídos registrados no banco.
                   </p>
                 </section>
               )}
@@ -787,18 +871,24 @@ Valor: ${money(booking.price)}`)
             </div>
 
             <div className="time-list">
-              {times.map((t, i) => (
-                <button
-                  type="button"
-                  key={t}
-                  disabled={i === 2 || i === 7}
-                  className={selectedTime === t ? "chosen" : ""}
-                  onClick={() => setSelectedTime(t)}
-                >
-                  {t}
-                </button>
-              ))}
+              {availabilitySlots.map(slot => {
+                const time = slot.start_time.slice(0, 5);
+                return (
+                  <button
+                    type="button"
+                    key={slot.id}
+                    className={selectedTime === time ? "chosen" : ""}
+                    onClick={() => setSelectedTime(time)}
+                  >
+                    {time}
+                  </button>
+                );
+              })}
+              {selectedService && availabilitySlots.length === 0 && (
+                <p className="empty-services">Nenhum horário livre para este serviço nesta data. Escolha outro dia.</p>
+              )}
             </div>
+            {bookingError && <p className="login-error" role="alert">{bookingError}</p>}
 
             <div className="form-title">
               <span>03</span>
