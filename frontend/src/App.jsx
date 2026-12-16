@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 
 const DEFAULT_SERVICES = [
-  { id: 1, name: "Corte tradicional", description: "Corte clássico na tesoura ou máquina.", price: 30, duration: 40, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
-  { id: 2, name: "Corte degradê", description: "Degradê personalizado com acabamento.", price: 35, duration: 45, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
-  { id: 3, name: "Corte + barba", description: "Corte completo e alinhamento da barba.", price: 50, duration: 60, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
-  { id: 4, name: "Barba", description: "Modelagem e acabamento profissional.", price: 20, duration: 25, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
+  { id: 1, name: "Corte degradê", description: "Degradê personalizado com acabamento.", price: 30, duration: 45, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
+  { id: 2, name: "Só tesoura", description: "Corte feito na tesoura, com acabamento cuidadoso.", price: 30, duration: 45, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
+  { id: 3, name: "Corte social", description: "Corte social clássico e alinhado.", price: 25, duration: 40, image: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=700" },
+  { id: 4, name: "Barba", description: "Modelagem e acabamento profissional.", price: 30, duration: 25, image: "https://images.unsplash.com/photo-1621607512214-68297480165e?w=700" },
+  { id: 5, name: "Cabelo + barba", description: "Corte completo com barba e acabamento.", price: 50, duration: 60, image: "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=700" },
+  { id: 6, name: "Luzes + corte", description: "Luzes com corte e finalização.", price: 75, duration: 120, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
 ];
 
 const times = ["09:00", "09:45", "10:30", "11:15", "13:00", "13:45", "14:30", "15:15", "16:00", "16:45", "17:30", "18:15"];
@@ -25,7 +27,12 @@ function App() {
   const [services, setServices] = useState(() => {
     try {
       const saved = localStorage.getItem("allan-barber-services");
-      return saved ? JSON.parse(saved) : DEFAULT_SERVICES;
+      if (!saved) return DEFAULT_SERVICES;
+      const stored = JSON.parse(saved);
+      return DEFAULT_SERVICES.map(service => {
+        const previous = Array.isArray(stored) ? stored.find(item => item.name?.toLowerCase() === service.name.toLowerCase()) : null;
+        return previous ? { ...service, image: previous.image || service.image } : service;
+      });
     } catch {
       return DEFAULT_SERVICES;
     }
