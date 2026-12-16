@@ -14,12 +14,14 @@ language sql
 stable
 security definer
 set search_path = public
-as $$
+as $
   select exists (
     select 1 from public.admin_users
     where user_id = auth.uid()
   );
-$$;
+$;
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
 
 create table if not exists public.services (
   id uuid primary key default gen_random_uuid(),
@@ -199,6 +201,7 @@ $$;
 revoke all on function public.create_booking(uuid, uuid, text, text) from public;
 grant execute on function public.create_booking(uuid, uuid, text, text) to anon, authenticated;
 
+grant usage on schema public to anon, authenticated;
 grant select on public.services, public.availability_slots, public.gallery to anon, authenticated;
 grant select, update on public.bookings to authenticated;
 grant all on public.services, public.availability_slots, public.gallery to authenticated;
@@ -245,7 +248,8 @@ as $$
   order by s.slot_date, s.start_time;
 $$;
 
-grant execute on function public.get_available_slots(date, date) to anon, authenticated;
+revoke all on function public.get_available_slots(date, date, integer) from public;
+grant execute on function public.get_available_slots(date, date, integer) to anon, authenticated;
 
 -- Catálogo inicial conforme à tabela de preços enviada pelo proprietário.
 insert into public.services (name, description, price, duration_minutes, active)
