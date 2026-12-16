@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import { supabase, isSupabaseConfigured } from "./lib/supabase.js";
 
 const DEFAULT_SERVICES = [
   { id: 1, name: "Corte degradê", description: "Degradê personalizado com acabamento.", price: 30, duration: 45, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
@@ -50,6 +51,7 @@ function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
 
   const [appointments, setAppointments] = useState([
@@ -124,12 +126,38 @@ function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function login(e) {
+  async function login(e) {
     e.preventDefault();
+    setLoginError("");
 
-    if (email.trim() && password.trim()) {
-      setLoggedIn(true);
+    if (!isSupabaseConfigured || !supabase) {
+      setLoginError("O acesso profissional ainda não foi configurado. O administrador precisa concluir as variáveis do Supabase na hospedagem.");
+      return;
     }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    if (error) {
+      setLoginError("Não foi possível entrar. Confira e-mail e senha.");
+      return;
+    }
+
+    const { data: admin, error: adminError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+
+    if (adminError || !admin) {
+      await supabase.auth.signOut();
+      setLoginError("Esta conta não possui permissão de administrador.");
+      return;
+    }
+
+    setLoggedIn(true);
   }
 
   function openNewService() {
@@ -278,8 +306,9 @@ Valor: ${money(booking.price)}`)
                 </button>
               </form>
 
+              {loginError && <p className="login-error" role="alert">{loginError}</p>}
               <small className="login-security-note">
-                Acesso exclusivo do administrador. Utilize as credenciais cadastradas no sistema.
+                Acesso exclusivo para a conta cadastrada como administradora.
               </small>
             </div>
           </div>
@@ -306,7 +335,8 @@ Valor: ${money(booking.price)}`)
 
               <button
                 className="side-link logout"
-                onClick={() => {
+                onClick={async () => {
+                  if (supabase) await supabase.auth.signOut();
                   setLoggedIn(false);
                   setAdminOpen(false);
                 }}
