@@ -278,8 +278,8 @@ Valor: ${money(booking.price)}`)
                 </button>
               </form>
 
-              <small>
-                Versão demonstrativa: qualquer e-mail e senha permitem visualizar o painel.
+              <small className="login-security-note">
+                Acesso exclusivo do administrador. Utilize as credenciais cadastradas no sistema.
               </small>
             </div>
           </div>
