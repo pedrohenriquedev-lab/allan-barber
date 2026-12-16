@@ -208,7 +208,8 @@ grant all on public.admin_users to authenticated;
 -- Retorna apenas horários ativos sem conflito com reservas existentes.
 create or replace function public.get_available_slots(
   p_from date,
-  p_to date
+  p_to date,
+  p_duration_minutes integer default 1
 )
 returns table (
   id uuid,
@@ -232,7 +233,7 @@ as $$
       where b.status <> 'Cancelado'
         and booked_slot.slot_date = s.slot_date
         and (booked_slot.slot_date + booked_slot.start_time)
-            < (s.slot_date + s.start_time + interval '1 minute')
+            < (s.slot_date + s.start_time + make_interval(mins => greatest(p_duration_minutes, 1)))
         and (booked_slot.slot_date + booked_slot.start_time
              + make_interval(mins => b.duration_minutes))
             > (s.slot_date + s.start_time)
@@ -241,3 +242,27 @@ as $$
 $$;
 
 grant execute on function public.get_available_slots(date, date) to anon, authenticated;
+
+-- Catálogo inicial conforme à tabela de preços enviada pelo proprietário.
+insert into public.services (name, description, price, duration_minutes, active)
+select v.name, v.description, v.price, v.duration_minutes, true
+from (values
+  ('Corte degradê', 'Degradê personalizado com acabamento.', 30::numeric, 45),
+  ('Só tesoura', 'Corte feito na tesoura, com acabamento cuidadoso.', 30::numeric, 45),
+  ('Corte social', 'Corte social clássico e alinhado.', 25::numeric, 40),
+  ('Barba', 'Modelagem e acabamento profissional.', 30::numeric, 25),
+  ('Cabelo + barba', 'Corte completo com barba e acabamento.', 50::numeric, 60),
+  ('Luzes + corte', 'Luzes com corte e finalização.', 75::numeric, 120)
+) as v(name, description, price, duration_minutes)
+where not exists (select 1 from public.services s where lower(s.name) = lower(v.name));
+
+update public.services set price = case lower(name)
+  when 'corte degradê' then 30
+  when 'só tesoura' then 30
+  when 'corte social' then 25
+  when 'barba' then 30
+  when 'cabelo + barba' then 50
+  when 'luzes + corte' then 75
+  else price
+end
+where lower(name) in ('corte degradê','só tesoura','corte social','barba','cabelo + barba','luzes + corte');
