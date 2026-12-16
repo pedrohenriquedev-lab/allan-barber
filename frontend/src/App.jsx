@@ -11,6 +11,8 @@ const DEFAULT_SERVICES = [
   { id: 6, name: "Luzes + corte", description: "Luzes com corte e finalização.", price: 75, duration: 120, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
 ];
 
+const whatsappNumber = (import.meta.env.VITE_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+
 const money = (value) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -295,8 +297,7 @@ function App() {
     };
     try {
       if (editingServiceId !== null) {
-        const result = await supabase.from("services").update(record).eq("id", editingServiceId).select("*");
-        const row = result?.[0];
+        await supabase.from("services").update(record).eq("id", editingServiceId);
         const updated = { ...services.find(item => item.id === editingServiceId), ...record, id: editingServiceId, duration, image: record.image_url };
         setServices(prev => prev.map(item => item.id === editingServiceId ? updated : item));
         setSelectedService(prev => prev?.id === editingServiceId ? updated : prev);
@@ -484,7 +485,7 @@ Valor: ${money(booking.price)}`)
                   <p className="muted">Acompanhe o movimento da sua barbearia.</p>
 
                   <div className="stats-grid">
-                    <Stat title="Agendamentos hoje" value={appointments.length} icon="▤" />
+                    <Stat title="Agendamentos registrados" value={appointments.length} icon="▤" />
                     <Stat title="Concluídos" value={completed.length} icon="✓" />
                     <Stat title="Próximos clientes" value={appointments.filter(a => a.status === "Confirmado").length} icon="◷" />
                     <Stat title="Faturamento registrado" value={money(revenue)} icon="R$" />
@@ -1016,7 +1017,7 @@ Valor: ${money(booking.price)}`)
 
             <a
               className="primary-button full-button"
-              href={`https://wa.me/?text=${whatsappMessage}`}
+              href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`}
               target="_blank"
               rel="noreferrer"
             >
@@ -1069,6 +1070,7 @@ function AppointmentTable({ appointments, updateStatus }) {
           <tr>
             <th>CLIENTE</th>
             <th>SERVIÇO</th>
+            <th>DATA</th>
             <th>HORÁRIO</th>
             <th>VALOR</th>
             <th>STATUS</th>
@@ -1080,6 +1082,7 @@ function AppointmentTable({ appointments, updateStatus }) {
             <tr key={a.id}>
               <td><strong>{a.name}</strong></td>
               <td>{a.service}</td>
+              <td>{a.date ? new Date(a.date + "T12:00:00").toLocaleDateString("pt-BR") : "—"}</td>
               <td>{a.time}</td>
               <td>{money(a.price)}</td>
               <td>
