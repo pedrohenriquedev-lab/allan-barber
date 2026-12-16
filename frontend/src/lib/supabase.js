@@ -1,5 +1,5 @@
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "https://oxlbejbnocbvzusycdvy.supabase.co";
+const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_4mit-owS0KhvSDs38MQzvw_vbjIsK_8";
 const SESSION_KEY = "allan-barber-auth-session";
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && publishableKey);
