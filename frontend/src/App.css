@@ -1047,7 +1047,23 @@ body { background: var(--bg); }
     padding: 0 5%;
   }
 
-  .site-header nav { display: none; }
+  .site-header { position: relative; }
+
+  .site-header nav {
+    display: flex;
+    position: absolute;
+    top: 70px;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    justify-content: center;
+    gap: clamp(12px, 4vw, 24px);
+    padding: 13px 8px;
+    background: #15191f;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .site-header nav a { font-size: 10px; }
   .header-admin { padding: 10px; font-size: 9px; }
   .site-brand { font-size: 17px; }
   .brand-icon { width: 36px; height: 36px; }
