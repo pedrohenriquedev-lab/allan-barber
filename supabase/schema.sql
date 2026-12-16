@@ -80,6 +80,10 @@ alter table public.bookings enable row level security;
 alter table public.gallery enable row level security;
 
 drop policy if exists "Admins manage admin users" on public.admin_users;
+drop policy if exists "Admins and owner read own admin record" on public.admin_users;
+create policy "Admins and owner read own admin record" on public.admin_users
+  for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
 create policy "Admins manage admin users" on public.admin_users
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
