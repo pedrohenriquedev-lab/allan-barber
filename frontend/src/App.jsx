@@ -54,13 +54,7 @@ function App() {
   const [loginError, setLoginError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
 
-  const [appointments, setAppointments] = useState([
-    { id: 1, name: "Carlos Henrique", service: "Corte degradê", time: "09:00", price: 35, status: "Concluído" },
-    { id: 2, name: "Lucas Santos", service: "Corte + barba", time: "10:00", price: 50, status: "Confirmado" },
-    { id: 3, name: "Rafael Oliveira", service: "Corte tradicional", time: "11:00", price: 30, status: "Confirmado" },
-    { id: 4, name: "Matheus Lima", service: "Barba", time: "13:00", price: 20, status: "Pendente" },
-    { id: 5, name: "Gabriel Costa", service: "Corte degradê", time: "14:00", price: 35, status: "Confirmado" },
-  ]);
+  const [appointments, setAppointments] = useState([]);
 
   useEffect(() => {
     try {
@@ -442,7 +436,7 @@ Valor: ${money(booking.price)}`)
                       <div className="service-editor-heading">
                         <div>
                           <h3>{editingServiceId !== null ? "Editar serviço" : "Novo serviço"}</h3>
-                          <p>As alterações serão publicadas no catálogo do cliente após salvar.</p>
+                          <p>O catálogo será sincronizado após a conexão do banco de dados.</p>
                         </div>
 
                         <button
@@ -566,8 +560,7 @@ Valor: ${money(booking.price)}`)
                   )}
 
                   <p className="demo-note">
-                    Ao salvar, o catálogo público é atualizado imediatamente neste navegador.
-                    Os dados ficam salvos localmente nesta demonstração.
+                    Atenção: nesta etapa, as alterações do catálogo ainda ficam salvas apenas neste navegador.
                   </p>
                 </section>
               )}
@@ -577,7 +570,7 @@ Valor: ${money(booking.price)}`)
                   <div className="panel-heading">
                     <div>
                       <h2>Resumo financeiro</h2>
-                      <p>Valores dos atendimentos concluídos nesta demonstração</p>
+                      <p>Valores dos atendimentos concluídos</p>
                     </div>
                   </div>
 
@@ -597,7 +590,7 @@ Valor: ${money(booking.price)}`)
                   </div>
 
                   <p className="demo-note">
-                    Na versão final, os valores serão calculados a partir dos atendimentos reais.
+                    O faturamento será calculado a partir dos atendimentos registrados no sistema.
                   </p>
                 </section>
               )}
@@ -920,7 +913,7 @@ function Stat({ title, value, icon }) {
       <span className="stat-icon">{icon}</span>
       <p>{title}</p>
       <strong>{value}</strong>
-      <small>Dados demonstrativos</small>
+      <small>Registros cadastrados</small>
     </div>
   );
 }
