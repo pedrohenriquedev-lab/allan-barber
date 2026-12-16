@@ -11,8 +11,6 @@ const DEFAULT_SERVICES = [
   { id: 6, name: "Luzes + corte", description: "Luzes com corte e finalização.", price: 75, duration: 120, image: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=700" },
 ];
 
-const times = ["09:00", "09:45", "10:30", "11:15", "13:00", "13:45", "14:30", "15:15", "16:00", "16:45", "17:30", "18:15"];
-
 const money = (value) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -59,6 +57,8 @@ function App() {
   const [activeTab, setActiveTab] = useState("overview");
 
   const [appointments, setAppointments] = useState([]);
+  const [adminSlots, setAdminSlots] = useState([]);
+  const [slotForm, setSlotForm] = useState({ date: "", time: "" });
 
   useEffect(() => {
     try {
@@ -229,6 +229,7 @@ function App() {
 
     setLoggedIn(true);
     setAdminError("");
+    setSlotForm({ date: dates[0]?.iso || "", time: "" });
     try {
       const rows = await supabase
         .from("bookings")
@@ -244,6 +245,8 @@ function App() {
         date: row.availability_slots?.slot_date || "",
         status: row.status,
       })));
+      const slots = await supabase.from("availability_slots").select("*").order("slot_date", { ascending: true });
+      setAdminSlots(slots || []);
     } catch (error) {
       setAdminError("Não foi possível carregar os agendamentos: " + error.message);
     }
@@ -334,6 +337,28 @@ function App() {
     } catch (error) { setAdminError("Não foi possível atualizar o agendamento: " + error.message); }
   }
 
+  async function createAvailabilitySlot(e) {
+    e.preventDefault();
+    if (!slotForm.date || !slotForm.time || !supabase) return;
+    try {
+      const created = await supabase.from("availability_slots")
+        .insert({ slot_date: slotForm.date, start_time: slotForm.time, active: true })
+        .select("*");
+      if (created?.[0]) setAdminSlots(prev => [...prev, created[0]].sort((a,b) => (a.slot_date+a.start_time).localeCompare(b.slot_date+b.start_time)));
+      setSlotForm(prev => ({ ...prev, time: "" }));
+      setAdminError("");
+    } catch (error) { setAdminError("Não foi possível liberar o horário: " + error.message); }
+  }
+
+  async function toggleAvailabilitySlot(slot) {
+    try {
+      await supabase.from("availability_slots").update({ active: !slot.active }).eq("id", slot.id);
+      setAdminSlots(prev => prev.map(item => item.id === slot.id ? { ...item, active: !slot.active } : item));
+    } catch (error) { setAdminError("Não foi possível alterar o horário: " + error.message); }
+  }
+
+
+
   const whatsappMessage = booking
     ? encodeURIComponent(`Olá! Meu agendamento no Allan Barber foi realizado.
 Serviço: ${booking.service}
@@ -398,6 +423,7 @@ Valor: ${money(booking.price)}`)
               {[
                 ["overview", "▦", "Visão geral"],
                 ["appointments", "▤", "Agendamentos"],
+                ["schedule", "◷", "Horários"],
                 ["services", "✂", "Serviços"],
                 ["finance", "◈", "Financeiro"],
               ].map(([id, icon, label]) => (
@@ -436,6 +462,8 @@ Valor: ${money(booking.price)}`)
                       ? "Visão geral"
                       : activeTab === "appointments"
                       ? "Agendamentos"
+                       : activeTab === "schedule"
+                      ? "Horários disponíveis"
                       : activeTab === "services"
                       ? "Serviços"
                       : "Financeiro"}
@@ -495,6 +523,31 @@ Valor: ${money(booking.price)}`)
                     appointments={appointments}
                     updateStatus={updateStatus}
                   />
+                </section>
+              )}
+
+              {activeTab === "schedule" && (
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div><h2>Horários liberados manualmente</h2><p>Cadastre somente os intervalos que Allan realmente pode atender.</p></div>
+                    <span className="count-pill">{adminSlots.filter(slot => slot.active).length} ativos</span>
+                  </div>
+                  <form className="service-editor" onSubmit={createAvailabilitySlot}>
+                    <div className="service-editor-grid">
+                      <label>Data<input type="date" min={new Date().toISOString().slice(0,10)} value={slotForm.date} onChange={e => setSlotForm({...slotForm,date:e.target.value})} required /></label>
+                      <label>Horário<input type="time" value={slotForm.time} onChange={e => setSlotForm({...slotForm,time:e.target.value})} required /></label>
+                    </div>
+                    <div className="service-editor-actions"><button className="primary-button" type="submit">Liberar horário</button></div>
+                  </form>
+                  <div className="admin-services">
+                    {adminSlots.map(slot => (
+                      <div className="admin-service admin-service-manage" key={slot.id}>
+                        <div className="admin-service-main"><strong>{new Date(slot.slot_date + "T12:00:00").toLocaleDateString("pt-BR")} · {slot.start_time.slice(0,5)}</strong><p>{slot.active ? "Disponível para agendamento" : "Indisponível"}</p></div>
+                        <button type="button" className="outline-button" onClick={() => toggleAvailabilitySlot(slot)}>{slot.active ? "Bloquear" : "Liberar"}</button>
+                      </div>
+                    ))}
+                    {adminSlots.length === 0 && <p className="empty-services">Nenhum horário cadastrado. Adicione os intervalos disponíveis acima.</p>}
+                  </div>
                 </section>
               )}
 
