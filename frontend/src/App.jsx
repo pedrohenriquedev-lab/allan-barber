@@ -1015,14 +1015,18 @@ Valor: ${money(booking.price)}`)
               <div><span>Valor</span><strong>{money(booking.price)}</strong></div>
             </div>
 
-            <a
-              className="primary-button full-button"
-              href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              ENVIAR PELO WHATSAPP ↗
-            </a>
+            {whatsappNumber ? (
+              <a
+                className="primary-button full-button"
+                href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                ENVIAR PELO WHATSAPP ↗
+              </a>
+            ) : (
+              <p className="form-disclaimer">O contato direto do WhatsApp será habilitado assim que o número comercial for configurado.</p>
+            )}
 
             <button className="text-button close-modal" onClick={closeBooking}>
               Voltar ao início
